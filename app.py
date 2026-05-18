@@ -1,5 +1,4 @@
 MAX_PROMPT_LENGTH = 500
-MAX_ROWS = 5000
 MAX_FILE_SIZE_MB = 5
 
 import streamlit as st
@@ -243,23 +242,27 @@ if user_input:
                 # ---------------- NORMAL FUTURE RESPONSE ----------------
                 else:
 
-                    top_category = (
+                    top_category_data = (
                         expense_df.groupby("category")["amount"]
                         .sum()
                         .sort_values(ascending=False)
-                        .index[0]
                     )
 
+                    top_category = top_category_data.index[0]
+
+                    top_category_amount = top_category_data.iloc[0]
+
                     response_text = f"""
-                    Your highest spending category is
-                    {top_category}, which may continue
-                    influencing future expenses.
+                    Based on your recent spending trends, your estimated
+                    next month expense is approximately ₹{next_expense:,.0f}.
 
-                    If current spending patterns continue,
-                    your financial trend is expected to remain stable.
+                    Your highest spending category is {top_category.title()},
+                    with expenses of around ₹{top_category_amount:,.0f}.
+                    If spending in this category continues at a similar pace,
+                    it may remain a major contributor to your future expenses.
 
-                    Estimated next month expense:
-                    ₹{next_expense:,.0f}
+                    Monitoring spending in categories like {top_category.title()}
+                    could help you maintain a healthier savings pattern in future months.
                     """
 
             else:
