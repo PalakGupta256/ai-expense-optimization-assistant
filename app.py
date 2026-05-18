@@ -9,6 +9,7 @@ st.set_page_config(
     layout="wide"
 )
 
+import logging
 from tools.data_loader import load_csv
 from tools import analytics
 from tools.router import smart_route
@@ -17,7 +18,6 @@ from tools.insights import generate_financial_context
 from tools.predictions import future_expense_prediction
 from llm.groq_llm import explain_with_llm
 from utils.helpers import format_currency
-import logging
 
 st.title("📊 AI Expense Optimization Assistant")
 
@@ -95,15 +95,28 @@ file = st.file_uploader(
 
 if file:
 
-    file_size_mb = file.size / (1024 * 1024)
+    try:
 
-    if file_size_mb > MAX_FILE_SIZE_MB:
-        st.error("File too large. Maximum allowed size is 5MB.")
-        st.stop()
+        file_size_mb = file.size / (1024 * 1024)
 
-    chat_data["df"] = load_csv(file)
-    st.success("✅ Financial data uploaded and analyzed successfully.")
+        if file_size_mb > MAX_FILE_SIZE_MB:
+            st.error("File too large. Maximum allowed size is 5MB.")
+            st.stop()
 
+        chat_data["df"] = load_csv(file)
+
+        st.success(
+            "✅ Financial data uploaded and analyzed successfully."
+        )
+
+    except Exception:
+
+        logging.exception("CSV upload failed")
+
+        st.error(
+            "Invalid or unsupported CSV file."
+        )
+        
 df = chat_data["df"]
 
 # ---------------- FINANCIAL OVERVIEW ----------------
