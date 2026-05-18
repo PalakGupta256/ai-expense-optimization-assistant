@@ -1,10 +1,18 @@
+import logging
 from langchain_groq import ChatGroq
 from config import GROQ_API_KEY, MODEL_NAME
+
+logging.basicConfig(
+    filename="app.log",
+    level=logging.ERROR,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
 llm = ChatGroq(
     api_key=GROQ_API_KEY,
     model=MODEL_NAME
 )
+
 
 def explain_with_llm(context, question):
 
@@ -31,7 +39,12 @@ Answer:
 """
 
     try:
-        return llm.invoke(prompt).content
+        response = llm.invoke(prompt)
+        return response.content
 
-    except Exception as e:
-        return f"⚠️ LLM Error: {str(e)}"
+    except Exception:
+        logging.exception("LLM invocation failed")
+        return (
+            "Something went wrong while generating the AI response. "
+            "Please try again later."
+        )

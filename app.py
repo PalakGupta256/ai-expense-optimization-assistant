@@ -1,3 +1,7 @@
+MAX_PROMPT_LENGTH = 500
+MAX_ROWS = 5000
+MAX_FILE_SIZE_MB = 5
+
 import streamlit as st
 
 st.set_page_config(
@@ -13,6 +17,7 @@ from tools.insights import generate_financial_context
 from tools.predictions import future_expense_prediction
 from llm.groq_llm import explain_with_llm
 from utils.helpers import format_currency
+import logging
 
 st.title("📊 AI Expense Optimization Assistant")
 
@@ -89,6 +94,13 @@ file = st.file_uploader(
 )
 
 if file:
+
+    file_size_mb = file.size / (1024 * 1024)
+
+    if file_size_mb > MAX_FILE_SIZE_MB:
+        st.error("File too large. Maximum allowed size is 5MB.")
+        st.stop()
+
     chat_data["df"] = load_csv(file)
     st.success("✅ Financial data uploaded and analyzed successfully.")
 
@@ -134,6 +146,12 @@ if df is not None:
 user_input = st.chat_input("Ask about spending, savings, categories, or financial insights...")
 
 if user_input:
+
+    user_input = user_input.strip()
+
+    if len(user_input) > MAX_PROMPT_LENGTH:
+        st.error("Prompt too long. Please keep it under 500 characters.")
+        st.stop()
 
     route = smart_route(user_input)
     response_text = None
