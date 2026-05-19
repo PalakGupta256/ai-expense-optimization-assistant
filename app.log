@@ -1,0 +1,16 @@
+2026-05-18 19:20:33,198 - ERROR - CSV upload failed
+Traceback (most recent call last):
+  File "C:\Users\Wissen\Desktop\AI-Expense-Optimization-Assistant\app.py", line 106, in <module>
+    chat_data["df"] = load_csv(file)
+                      ~~~~~~~~^^^^^^
+  File "C:\Users\Wissen\Desktop\AI-Expense-Optimization-Assistant\tools\data_loader.py", line 32, in load_csv
+    raise ValueError("Uploaded CSV is empty")
+ValueError: Uploaded CSV is empty
+2026-05-18 19:20:40,321 - ERROR - CSV upload failed
+Traceback (most recent call last):
+  File "C:\Users\Wissen\Desktop\AI-Expense-Optimization-Assistant\app.py", line 106, in <module>
+    chat_data["df"] = load_csv(file)
+                      ~~~~~~~~^^^^^^
+  File "C:\Users\Wissen\Desktop\AI-Expense-Optimization-Assistant\tools\data_loader.py", line 32, in load_csv
+    raise ValueError("Uploaded CSV is empty")
+ValueError: Uploaded CSV is empty

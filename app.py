@@ -12,7 +12,7 @@ import logging
 from tools.data_loader import load_csv
 from tools import analytics
 from tools.router import smart_route
-from tools.charts import category_pie_chart, monthly_trend, financial_overview
+from tools.charts import category_pie_chart, monthly_trend, financial_overview, future_forecast_chart
 from tools.insights import generate_financial_context
 from tools.predictions import future_expense_prediction
 from llm.groq_llm import explain_with_llm
@@ -45,7 +45,7 @@ chat_data = st.session_state.chats[st.session_state.active_chat]
 # ---------------- SIDEBAR ----------------
 st.sidebar.title("📂 Financial Sessions")
 
-st.sidebar.markdown("## 💡 Demo Prompts")
+st.sidebar.markdown("## 💬 Try Asking")
 
 st.sidebar.info("""
 - Analyze my spending behavior
@@ -53,7 +53,6 @@ st.sidebar.info("""
 - How can I optimize my spending?
 - Detect unusual spending patterns
 - Predict my future expenses
-- What is my financial health score?
 """)
 
 if st.sidebar.button("➕ New Analysis"):
@@ -196,15 +195,14 @@ if user_input:
                 "predict" in q or
                 "forecast" in q or
                 "next month" in q or
-                "future trend" in q or
-                "cut down" in q or
-                "reduce" in q or
-                "save more" in q
+                "future trend" in q
             ):
 
                 prediction = future_expense_prediction(df)
 
                 next_expense = prediction['predicted_next_month']
+
+                forecast_fig = future_forecast_chart(df, next_expense)
 
                 expense_df = df[df["type"] == "expense"]
 
@@ -268,66 +266,155 @@ if user_input:
             else:
                 category = None
 
-                categories = df["category"].str.lower().unique()
+                # ---------------- MONTH COMPARISON ----------------
+                months = {
+                    "january": "01",
+                    "february": "02",
+                    "march": "03",
+                    "april": "04",
+                    "may": "05",
+                    "june": "06",
+                    "july": "07",
+                    "august": "08",
+                    "september": "09",
+                    "october": "10",
+                    "november": "11",
+                    "december": "12"
+                }
 
-                for cat in categories:
-                    if cat in q:
-                        category = cat
-                        break
+                matched_months = []
 
-                if category:
-                    data = df[
-                        (df["type"] == "expense") &
-                        (df["category"].str.lower() == category)
-                    ]
-                    value = data["amount"].sum()
-                    context = f"You spent {format_currency(value)} on {category}"
+                for month_name, month_value in months.items():
+                    if month_name in q:
+                        matched_months.append((month_name.title(), month_value))
+
+                # If user asks month-related queries
+                if len(matched_months) >= 1:
+
+                    expense_df = df[df["type"] == "expense"].copy()
+
+                    expense_df["month_name"] = (
+                        expense_df["date"]
+                        .dt.month_name()
+                        .str.lower()
+                    )
+
+                    monthly_totals = []
+
+                    for month_name, month_value in matched_months:
+
+                        total = expense_df[
+                            expense_df["month_name"] == month_name.lower()
+                        ]["amount"].sum()
+
+                        monthly_totals.append((month_name, total))
+
+                    # ---------- SINGLE MONTH ----------
+                    if len(monthly_totals) == 1:
+
+                        month_name, total = monthly_totals[0]
+
+                        month_data = expense_df[
+                            expense_df["month_name"] == month_name.lower()
+                        ]
+
+                        top_categories = (
+                            month_data.groupby("category")["amount"]
+                            .sum()
+                            .sort_values(ascending=False)
+                            .head(3)
+                            .index.tolist()
+                        )
+
+                        top_categories = [
+                            cat.title()
+                            for cat in top_categories
+                        ]
+
+                        response_text = f"""
+                        Your total spending in {month_name} was ₹{total:,.0f}.
+
+                        Your highest spending categories were
+                        {", ".join(top_categories)}.
+                        """
+
+                    # ---------- MULTIPLE MONTHS ----------
+                    else:
+
+                        response_text = "Your spending comparison:\n\n"
+
+                        for month_name, total in monthly_totals:
+
+                            response_text += (
+                                f"{month_name}: ₹{total:,.0f}\n"
+                            )
+
                 else:
-                    summary = analytics.full_summary(df)
+                    categories = df["category"].str.lower().unique()
 
-                    detailed_context = generate_financial_context(df)
+                    for cat in categories:
+                        if cat in q:
+                            category = cat
+                            break
 
-                    context = f"""
-                    You are an AI Expense Optimization Assistant.
+                    if category:
+                        data = df[
+                            (df["type"] == "expense") &
+                            (df["category"].str.lower() == category)
+                        ]
+                        value = data["amount"].sum()
+                        context = f"You spent {format_currency(value)} on {category.title()}"
+                    else:
+                        summary = analytics.full_summary(df)
 
-                    Analyze spending behavior from uploaded transaction data.
+                        detailed_context = generate_financial_context(df)
 
-                    Use ONLY the user's financial data.
+                        context = f"""
+                        You are an AI Expense Optimization Assistant.
 
-                    {detailed_context}
+                        Analyze spending behavior from uploaded transaction data.
 
-                    Overall Financial Metrics:
-                    - Total Income: ₹{summary['income']:.2f}
-                    - Total Expenses: ₹{summary['expenses']:.2f}
-                    - Net Savings: ₹{summary['savings']:.2f}
-                    - Savings Rate: {summary['savings_rate']:.2f}%
-                    - Financial Health Score: {health_score}/100
+                        Use ONLY the user's financial data.
 
-                    Financial Health Score Formula:
-                    - The exact scoring logic is already provided below.
-                    - Do not say the formula is unknown or proprietary.
-                    - Based primarily on savings rate
-                    - Higher savings and lower expenses improve the score
-                    - Score is rule-based, not AI-generated
-                    - No debt or credit score data is used
-                    
-                    Rules:
-                    - Give personalized insights
-                    - Mention categories from uploaded data
-                    - Detect overspending patterns
-                    - Suggest realistic optimizations
-                    - NEVER give generic financial advice
-                    - Keep responses concise and under 120 words
-                    - Explain calculations in simple human-readable terms
-                    - If the requested financial data does not exist in the uploaded transactions, clearly state that the information is unavailable.
-                    - Never assume loans, EMIs, investments, or subscriptions unless explicitly present in the data.
-                    - Never calculate your own financial health score
-                    - Use ONLY the provided Financial Health Score
-                    - Never mention debt-to-income ratio, credit score, or credit utilization unless present in uploaded data                
-                    """
+                        {detailed_context}
 
-                with st.spinner("Analyzing your finances..."):
-                    response_text = explain_with_llm(context, user_input)
+                        Overall Financial Metrics:
+                        - Total Income: ₹{summary['income']:.2f}
+                        - Total Expenses: ₹{summary['expenses']:.2f}
+                        - Net Savings: ₹{summary['savings']:.2f}
+                        - Savings Rate: {summary['savings_rate']:.2f}%
+                        - Financial Health Score: {health_score}/100
+
+                        Financial Health Score Formula:
+                        - The exact scoring logic is already provided below.
+                        - Do not say the formula is unknown or proprietary.
+                        - Based primarily on savings rate
+                        - Higher savings and lower expenses improve the score
+                        - Score is rule-based, not AI-generated
+                        - No debt or credit score data is used
+                        
+                        Rules:
+                        - Give personalized insights
+                        - Mention categories from uploaded data
+                        - Detect overspending patterns
+                        - Suggest realistic optimizations
+                        - NEVER give generic financial advice
+                        - Keep responses concise and under 120 words
+                        - Explain calculations in simple human-readable terms
+                        - If the requested financial data does not exist in the uploaded transactions, clearly state that the information is unavailable.
+                        - Never assume loans, EMIs, investments, or subscriptions unless explicitly present in the data.
+                        - Give practical spending optimization suggestions only
+                        - Never calculate your own financial health score
+                        - Use ONLY the provided Financial Health Score
+                        - Never mention debt-to-income ratio, credit score, or credit utilization unless present in uploaded data                
+                        """
+
+                    with st.spinner("Analyzing your finances..."):
+                        response_text = explain_with_llm(context, user_input)
+
+                        for cat in df["category"].unique():
+                            response_text = response_text.replace(cat, cat.title())
+                            response_text = response_text.replace(cat.lower(), cat.title())
 
     # ---------------- CHART ----------------
     elif route == "chart":
@@ -400,15 +487,28 @@ if user_input:
             """
 
             with st.spinner("Analyzing your finances..."):
-                response_text = explain_with_llm(
-                    context,
-                    user_input
-                )
+                response_text = explain_with_llm(context, user_input)
 
-
+                for cat in df["category"].unique():
+                    response_text = response_text.replace(cat, cat.title())
+                    response_text = response_text.replace(cat.lower(), cat.title())
+                
     # SAVE ASSISTANT RESPONSE
     if response_text:
         chat_data["messages"].append(("assistant", response_text))
+
+        if (
+            route == "finance"
+            and df is not None
+            and (
+                "future" in user_input.lower() or
+                "predict" in user_input.lower() or
+                "forecast" in user_input.lower() or
+                "next month" in user_input.lower() or
+                "future trend" in user_input.lower()
+            )
+        ):
+            chat_data["messages"].append(("chart", forecast_fig))
 
     # ---------------- AUTO CHAT RENAMING ----------------
     if not chat_data["renamed"]:

@@ -1,4 +1,6 @@
 import plotly.express as px
+import plotly.graph_objects as go
+import pandas as pd
 
 def category_pie_chart(df):
     data = df[df["type"] == "expense"]
@@ -17,22 +19,50 @@ def category_pie_chart(df):
 
 
 def monthly_trend(df):
-    df = df.copy()
 
-    if "date" not in df.columns:
-        return px.line(title="Invalid date column")
+    expense_df = df[df["type"] == "expense"].copy()
 
-    df["date"] = df["date"].dt.to_period("M").astype(str)
+    if expense_df.empty:
+        return px.line(title="No expense data available")
 
-    data = df.groupby(["date", "type"])["amount"].sum().reset_index()
-
-    return px.line(
-        data,
-        x="date",
-        y="amount",
-        color="type",
-        title="Monthly Trend"
+    expense_df["month"] = (
+        expense_df["date"]
+        .dt.to_period("M")
+        .dt.to_timestamp()
     )
+
+    data = (
+        expense_df
+        .groupby("month")["amount"]
+        .sum()
+        .reset_index()
+        .sort_values("month")
+    )
+
+    data["label"] = data["month"].dt.strftime("%b %Y")
+
+    fig = px.line(
+        data,
+        x="label",
+        y="amount",
+        markers=True,
+        title="Monthly Expenses"
+    )
+
+    fig.update_traces(
+        text=data["amount"],
+        texttemplate="₹%{text:,.0f}",
+        textposition="top center"
+    )
+
+    fig.update_layout(
+        xaxis_title="Month",
+        yaxis_title="Expenses (₹)",
+        height=450,
+        showlegend=False
+    )
+
+    return fig
 
 def financial_overview(df):
     income = float(df[df["type"] == "income"]["amount"].sum())
@@ -45,3 +75,62 @@ def financial_overview(df):
         text=[f"₹{income}", f"₹{expense}", f"₹{savings}"],
         title="Financial Overview"
     )
+
+def future_forecast_chart(df, predicted_expense):
+
+    expenses = df[df["type"] == "expense"].copy()
+
+    monthly = (
+        expenses
+        .groupby(expenses["date"].dt.to_period("M"))["amount"]
+        .sum()
+        .sort_index()
+    )
+
+    # Convert months to readable format
+    history_months = [
+        period.strftime("%b %Y")
+        for period in monthly.index.to_timestamp()
+    ]
+
+    history_values = monthly.values.tolist()
+
+    # Next forecast month
+    next_month = (
+        (monthly.index[-1] + 1)
+        .to_timestamp()
+        .strftime("%b %Y")
+    )
+
+    fig = go.Figure()
+
+    # Historical expense trend
+    fig.add_trace(
+        go.Scatter(
+            x=history_months,
+            y=history_values,
+            mode="lines+markers",
+            name="Historical Expenses"
+        )
+    )
+
+    # Forecast extension
+    fig.add_trace(
+        go.Scatter(
+            x=[history_months[-1], next_month],
+            y=[history_values[-1], predicted_expense],
+            mode="lines+markers+text",
+            text=["", f"Predicted ₹{predicted_expense:,.0f}"],
+            textposition="top center",
+            name="Forecast"
+        )
+    )
+
+    fig.update_layout(
+        title="Monthly Expense Forecast",
+        xaxis_title="Month",
+        yaxis_title="Expenses (₹)",
+        height=400
+    )
+
+    return fig
