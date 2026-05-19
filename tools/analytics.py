@@ -11,7 +11,8 @@ def savings_rate(df):
     income = total_income(df)
     if income == 0:
         return 0
-    return (net_savings(df) / income) * 100
+    rate = (net_savings(df) / income) * 100
+    return round(rate, 2)
 
 def full_summary(df):
     return {

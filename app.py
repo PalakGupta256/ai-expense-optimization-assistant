@@ -8,6 +8,15 @@ st.set_page_config(
     layout="wide"
 )
 
+st.markdown("""
+<style>
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 1rem;
+}
+</style>
+""", unsafe_allow_html=True)
+
 import logging
 from tools.data_loader import load_csv
 from tools import analytics
@@ -285,13 +294,18 @@ if user_input:
                 matched_months = []
 
                 for month_name, month_value in months.items():
+
                     if month_name in q:
-                        matched_months.append((month_name.title(), month_value))
+                        matched_months.append(
+                            (month_name.title(), month_value)
+                        )
 
                 # If user asks month-related queries
                 if len(matched_months) >= 1:
 
-                    expense_df = df[df["type"] == "expense"].copy()
+                    expense_df = df[
+                        df["type"] == "expense"
+                    ].copy()
 
                     expense_df["month_name"] = (
                         expense_df["date"]
@@ -303,51 +317,86 @@ if user_input:
 
                     for month_name, month_value in matched_months:
 
-                        total = expense_df[
-                            expense_df["month_name"] == month_name.lower()
-                        ]["amount"].sum()
-
-                        monthly_totals.append((month_name, total))
-
-                    # ---------- SINGLE MONTH ----------
-                    if len(monthly_totals) == 1:
-
-                        month_name, total = monthly_totals[0]
-
                         month_data = expense_df[
                             expense_df["month_name"] == month_name.lower()
                         ]
 
-                        top_categories = (
+                        total = month_data["amount"].sum()
+
+                        monthly_totals.append(
+                            (month_name, total, month_data)
+                        )
+
+                    # ---------- SINGLE MONTH ----------
+                    if len(monthly_totals) == 1:
+
+                        month_name, total, month_data = monthly_totals[0]
+
+                        category_breakdown = (
                             month_data.groupby("category")["amount"]
                             .sum()
                             .sort_values(ascending=False)
-                            .head(3)
-                            .index.tolist()
                         )
 
-                        top_categories = [
-                            cat.title()
-                            for cat in top_categories
-                        ]
+                        top_category = category_breakdown.index[0]
+                        top_amount = category_breakdown.iloc[0]
+
+                        avg_transaction = (
+                            month_data["amount"].mean()
+                        )
+
+                        transaction_count = len(month_data)
+
+                        top_3_categories = (
+                            category_breakdown.head(3)
+                            .index
+                            .str.title()
+                            .tolist()
+                        )
 
                         response_text = f"""
                         Your total spending in {month_name} was ₹{total:,.0f}.
 
-                        Your highest spending categories were
-                        {", ".join(top_categories)}.
+                        You spent the most on {top_category.title()} at ₹{top_amount:,.0f}, followed by {", ".join(top_3_categories[1:])}.
+
+                        You made {transaction_count} expense transactions during the month, with an average transaction value of approximately ₹{avg_transaction:,.0f}.
                         """
 
                     # ---------- MULTIPLE MONTHS ----------
                     else:
 
-                        response_text = "Your spending comparison:\n\n"
+                        response_text = "Monthly spending comparison:\n\n"
 
-                        for month_name, total in monthly_totals:
+                        highest_month = max(
+                            monthly_totals,
+                            key=lambda x: x[1]
+                        )
+
+                        lowest_month = min(
+                            monthly_totals,
+                            key=lambda x: x[1]
+                        )
+
+                        response_text = ""
+
+                        for month_name, total, month_data in monthly_totals:
+
+                            top_category = (
+                                month_data.groupby("category")["amount"]
+                                .sum()
+                                .sort_values(ascending=False)
+                                .index[0]
+                            )
 
                             response_text += (
-                                f"{month_name}: ₹{total:,.0f}\n"
+                                f"In {month_name}, your total spending was ₹{total:,.0f}, "
+                                f"with {top_category.title()} being the highest spending category.\n\n"
                             )
+
+                        response_text += (
+                            f"Overall, you spent more in {highest_month[0]} "
+                            f"and comparatively less in {lowest_month[0]}."
+                        )
 
                 else:
                     categories = df["category"].str.lower().unique()

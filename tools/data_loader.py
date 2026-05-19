@@ -70,8 +70,11 @@ def load_csv(file):
     # Date validation
     df["date"] = pd.to_datetime(
         df["date"],
-        errors="coerce"
+        errors="coerce",
     )
+
+    # Normalize time component
+    df["date"] = df["date"].dt.normalize()
 
     if df["date"].isnull().all():
         raise ValueError(
